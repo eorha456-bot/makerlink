@@ -1,5 +1,6 @@
 const express = require('express');
-const { createOAuthState, createSessionToken, verifySessionToken, exchangeAuthorizationCode, fetchKakaoUser, upsertKakaoUser } = require('./auth.service');
+const { createOAuthState, createSessionToken, exchangeAuthorizationCode, fetchKakaoUser, upsertKakaoUser } = require('./auth.service');
+const { readCookie, readSession } = require('./session.middleware');
 const authRouter = express.Router();
 const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/' };
 
@@ -14,7 +15,7 @@ authRouter.get('/kakao', (_request, response) => {
 });
 authRouter.get('/kakao/callback', async (request, response, next) => {
   try {
-    const stateFromCookie = request.headers.cookie?.match(/makerlink_oauth_state=([^;]+)/)?.[1];
+    const stateFromCookie = readCookie(request, 'makerlink_oauth_state');
     if (request.query.error || !request.query.code || !stateFromCookie || request.query.state !== stateFromCookie) return response.status(401).json({ message: 'Kakao login verification failed.' });
     const tokens = await exchangeAuthorizationCode(request.query.code);
     const kakaoUser = await fetchKakaoUser(tokens.access_token);
@@ -25,8 +26,7 @@ authRouter.get('/kakao/callback', async (request, response, next) => {
   } catch (error) { next(error); }
 });
 authRouter.get('/session', (request, response) => {
-  const token = request.headers.cookie?.match(/makerlink_session=([^;]+)/)?.[1];
-  const session = verifySessionToken(token);
+  const session = readSession(request);
   if (!session) return response.status(401).json({ message: 'No active session.' });
   response.json({ userId: session.userId });
 });

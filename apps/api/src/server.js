@@ -14,6 +14,7 @@ const { offersRouter } = require('./modules/offers/offers.router');
 const { analyticsRouter } = require('./modules/analytics/analytics.router');
 
 const app = express();
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use(cors({ origin: process.env.WEB_ORIGIN, credentials: true }));
 app.use(express.json());
 app.use('/api/companies', require('./modules/companies/company-profile.router').companyRouter);

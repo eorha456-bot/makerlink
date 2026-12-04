@@ -11,12 +11,18 @@ function getDeadlineBadge(post) {
 
 export function MaterialPostSummary({ post }) {
   const badge = getDeadlineBadge(post);
+  const typeClass = post.type === 'REQUEST' ? 'type-request' : 'type-supply';
+  const statusClass = 'status-' + String(post.status || 'OPEN').toLowerCase();
   return <>
-    <div className="status-row"><span className="post-badge">{post.type === 'REQUEST' ? '자재 요청' : '공급 가능'}</span>
+    <div className="status-row">
+      <div className="badge-group">
+        <span className={'post-badge ' + typeClass}>{post.type === 'REQUEST' ? '자재 요청' : '공급 가능'}</span>
+        <span className={'status-badge ' + statusClass}>{statusLabels[post.status]}</span>
+      </div>
       {badge && <span className="deadline-badge">{badge}</span>}
     </div>
     <h2 className="post-title">{post.title}</h2>
-    <p className="post-meta">{post.company} · {post.category} · {statusLabels[post.status]}</p>
+    <p className="post-meta">{post.company} · {post.category}</p>
     <dl className="post-facts">
       <div><dt>규격</dt><dd>{post.specification || '협의 가능'}</dd></div>
       <div><dt>수량</dt><dd>{post.quantity?.toLocaleString('ko-KR') ?? '협의 가능'}</dd></div>

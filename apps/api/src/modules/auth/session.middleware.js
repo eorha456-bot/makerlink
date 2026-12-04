@@ -2,8 +2,14 @@ const { verifySessionToken } = require('./auth.service');
 const { mysqlPool } = require('../../config/mysql.pool');
 const { fail } = require('../../shared/requestValidation');
 
+function readCookie(req, name) {
+  const header = req.headers?.cookie;
+  if (!header) return undefined;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return header.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`))?.[1];
+}
 function readSession(req) {
-  return verifySessionToken(req.headers.cookie?.match(/(?:^|;\s*)makerlink_session=([^;]+)/)?.[1]);
+  return verifySessionToken(readCookie(req, 'makerlink_session'));
 }
 function requireSession(req, res, next) {
   const session = readSession(req);
@@ -17,4 +23,4 @@ async function requireCompany(req, res, next) {
   req.companyId = company.id;
   next();
 }
-module.exports = { readSession, requireSession, requireCompany };
+module.exports = { readCookie, readSession, requireSession, requireCompany };

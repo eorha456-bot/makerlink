@@ -1,14 +1,18 @@
 # Feature boundaries
 
-| Folder | Responsibility | Must not contain |
+| Folder / Module | Responsibility | Must not contain |
 | --- | --- | --- |
-| `apps/web/src/features/auth` | Kakao login UI and session state | API server code or SQL |
-| `apps/web/src/features/marketplace` | Request/supply feed, detail, filter and post UI | dashboard aggregation |
+| `apps/web/src/app` & `shared/components/AppHeader.jsx` | App shell, hash routing, Kakao login link and session state | API server code or SQL |
+| `apps/web/src/features/marketplace` | Request/supply feed, search/filter, detail and post form UI | dashboard aggregation |
+| `apps/web/src/features/companies` | Company profile registration and edit form UI | offer status updates |
+| `apps/web/src/features/offers` | Sent/received offers and company activity UI | post creation form logic |
 | `apps/web/src/features/analytics` | Marketing metrics and dashboard UI | post creation form logic |
-| `apps/api/src/modules/auth` | OAuth callback and user creation | post business logic |
-| `apps/api/src/modules/posts` | Post CRUD and view/click events | offer status updates |
-| `apps/api/src/modules/offers` | Supplier offers and matching states | OAuth logic |
+| `apps/api/src/modules/auth` | OAuth callback, cookie parsing, signed session and user upsert | post business logic |
+| `apps/api/src/modules/companies` | Company profile lookup and upsert | offer or analytics logic |
+| `apps/api/src/modules/posts` | Post CRUD, pagination/search, closing and view/click events | offer status decision logic |
+| `apps/api/src/modules/offers` | Supplier offers and transactional matching state transitions | OAuth logic |
 | `apps/api/src/modules/analytics` | Aggregate dashboard queries | individual event creation |
+| `apps/api/src/shared` | Request validation helpers and event rate-limit/dedup guard | domain SQL queries |
 
 ## Primary user flow
 

@@ -38,6 +38,7 @@ CREATE TABLE post_events (
   user_id BIGINT NULL,
   event_type ENUM('VIEW', 'CONTACT_CLICK') NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_post_events_post_type (post_id, event_type),
   CONSTRAINT fk_post_events_post FOREIGN KEY (post_id) REFERENCES posts(id),
   CONSTRAINT fk_post_events_user FOREIGN KEY (user_id) REFERENCES users(id)
 );
@@ -49,6 +50,8 @@ CREATE TABLE offers (
   message TEXT NOT NULL,
   status ENUM('PENDING', 'ACCEPTED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_offers_post_company (post_id, company_id),
+  INDEX idx_offers_post_status (post_id, status),
   CONSTRAINT fk_offers_post FOREIGN KEY (post_id) REFERENCES posts(id),
   CONSTRAINT fk_offers_company FOREIGN KEY (company_id) REFERENCES companies(id)
 );
