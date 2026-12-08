@@ -1,9 +1,14 @@
 const express = require('express');
 const { createOAuthState, createSessionToken, exchangeAuthorizationCode, fetchKakaoUser, upsertKakaoUser } = require('./auth.service');
 const { readCookie, readSession } = require('./session.middleware');
+const { mysqlPool } = require('../../config/mysql.pool');
+const { ensureDemoAccount } = require('../demo/demo-seed');
 const authRouter = express.Router();
 const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/' };
 
+authRouter.get('/config', (_request, response) => {
+  response.json({ demoLoginEnabled: process.env.ENABLE_DEMO_LOGIN === 'true' });
+});
 authRouter.get('/kakao', (_request, response) => {
   if (!process.env.KAKAO_REDIRECT_URI || !process.env.WEB_ORIGIN) {
     return response.status(503).json({ message: '공개 도메인 설정 후 앱을 재배포해 주세요.' });
@@ -24,6 +29,18 @@ authRouter.get('/kakao/callback', async (request, response, next) => {
     response.cookie('makerlink_session', createSessionToken(user), { ...cookieOptions, maxAge: 28800000 });
     response.redirect(`${process.env.WEB_ORIGIN}/?login=success`);
   } catch (error) { next(error); }
+});
+authRouter.post('/demo', async (request, response) => {
+  if (process.env.ENABLE_DEMO_LOGIN !== 'true') {
+    return response.status(404).json({ message: '체험 로그인 기능이 비활성화되어 있습니다.' });
+  }
+  const role = request.body?.role;
+  if (!['buyer', 'supplier'].includes(role)) {
+    return response.status(400).json({ message: '체험 계정 유형을 확인해 주세요.' });
+  }
+  const user = await ensureDemoAccount(mysqlPool, role);
+  response.cookie('makerlink_session', createSessionToken(user), { ...cookieOptions, maxAge: 28800000 });
+  response.json({ userId: user.id, role: user.role, companyName: user.companyName });
 });
 authRouter.get('/session', (request, response) => {
   const session = readSession(request);

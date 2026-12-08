@@ -24,6 +24,8 @@ PORT=8080
 KAKAO_REST_API_KEY=<카카오 REST API 키>
 KAKAO_CLIENT_SECRET=<카카오 로그인용 클라이언트 시크릿>
 APP_SESSION_SECRET=<직접 생성한 32바이트 무작위 값>
+# 선택: 포트폴리오 체험용 원클릭 데모 로그인 및 시연 데이터 자동 시드 활성화
+ENABLE_DEMO_LOGIN=true
 ```
 
 세션 서명 키(`APP_SESSION_SECRET`)는 로컬 터미널에서 한 번 생성해 두고 재배포 시에도 동일한 값을 유지합니다.
@@ -33,13 +35,14 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
 > 기본 설정에서는 Railway가 주입하는 `RAILWAY_PUBLIC_DOMAIN`으로 `WEB_ORIGIN`과 `KAKAO_REDIRECT_URI`를 자동 생성합니다. 로컬 `.env`의 `WEB_ORIGIN`이나 `KAKAO_REDIRECT_URI`를 그대로 복사해 넣으면 로컬 주소가 우선하므로 위 변수만 입력하세요.
+> `ENABLE_DEMO_LOGIN=true`를 추가하면 배포 기동 시 시연용 제조기업 3곳·게시물 6건·제안 2건이 멱등(중복 없이 1회) 생성되며, 방문자가 카카오 계정 없이도 구매기업/공급기업으로 즉시 전환 체험할 수 있습니다.
 
 ## 3. 공개 도메인 및 헬스체크 확인
 
 1. 앱 서비스의 **Settings → Networking → Public Networking → Generate Domain**에서 공개 도메인을 생성합니다(대상 포트: `8080`).
 2. 도메인 생성 전 이미 배포가 완료된 상태였다면 **Redeploy**를 실행합니다.
 3. 배포 로그에 `MakerLink is ready`가 출력되면 `https://<실제도메인>/api/ready`에 접속해 `{"status":"ready"}` 응답을 확인합니다.
-   - 기동 시 [start-deployment.js](../../apps/api/src/start-deployment.js)가 [001-create-makerlink-schema.sql](../database/001-create-makerlink-schema.sql)을 읽어 `users`, `companies`, `posts`, `post_events`, `offers` 테이블을 `CREATE TABLE IF NOT EXISTS`로 자동 초기화합니다.
+   - 기동 시 [start-deployment.js](../../apps/api/src/start-deployment.js)와 [database-bootstrap.js](../../apps/api/src/config/database-bootstrap.js)가 [001-create-makerlink-schema.sql](../database/001-create-makerlink-schema.sql)로 테이블을 생성하고, 기존 DB에도 누락된 `companies.contact` 컬럼 및 복합/유니크 인덱스를 멱등하게 보강합니다.
 
 ## 4. 카카오디벨로퍼스 설정
 

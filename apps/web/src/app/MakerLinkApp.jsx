@@ -8,26 +8,11 @@ import { MaterialPostDetail } from '../features/marketplace/MaterialPostDetail';
 import { CompanyProfileForm } from '../features/companies/CompanyProfileForm';
 import { CompanyActivity } from '../features/offers/CompanyActivity';
 import { PerformanceDashboard } from '../features/analytics/PerformanceDashboard';
+import { useHashRoute } from './useHashRoute';
+import { useMarketplaceFeed } from './useMarketplaceFeed';
 import './marketplace-layout.css';
 
 const pageTitles = { feed: '자재 매칭 피드', register: '자재 게시물 등록', activity: '내 활동', performance: '우리 기업 홍보 성과' };
-const VALID_TABS = new Set(Object.keys(pageTitles));
-const PAGE_SIZE = 20;
-
-function parseRoute(hash, fallbackTab = 'feed') {
-  const clean = (hash || '').replace(/^#/, '');
-  const postMatch = clean.match(/^post\/(\d+)$/);
-  if (postMatch) return { tab: VALID_TABS.has(fallbackTab) ? fallbackTab : 'feed', postId: Number(postMatch[1]) };
-  if (VALID_TABS.has(clean)) return { tab: clean, postId: null };
-  return { tab: 'feed', postId: null };
-}
-
-function buildFeedPath({ category, keyword, offset }) {
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
-  if (category && category !== '전체') params.set('category', category);
-  if (keyword.trim()) params.set('q', keyword.trim());
-  return '/posts?' + params.toString();
-}
 
 async function loadScreen(route) {
   const session = await request('/auth/session').catch(error => {
@@ -55,50 +40,35 @@ async function loadScreen(route) {
 }
 
 export function MakerLinkApp() {
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   const [screen, setScreen] = useState(null);
-  const [revision, setRevision] = useState(0);
-  const [category, setCategory] = useState('전체');
-  const [keyword, setKeyword] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  const [feedState, setFeedState] = useState({ items: [], hasMore: false, loading: false });
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const fromTabRef = useRef(route.tab);
   const viewedPostIdRef = useRef(null);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('login') === 'success') {
-      setNotice('카카오 로그인이 완료되었습니다.');
-      params.delete('login');
-      const nextSearch = params.toString();
-      window.history.replaceState(null, '', window.location.pathname + (nextSearch ? '?' + nextSearch : '') + window.location.hash);
-    }
-  }, []);
-
-  useEffect(() => {
-    function onHashChange() {
-      const next = parseRoute(window.location.hash, fromTabRef.current);
-      if (!next.postId) {
-        fromTabRef.current = next.tab;
-        viewedPostIdRef.current = null;
-      }
+  const { route, revision, fromTabRef, navigate: moveRoute, openPostRoute, refresh } = useHashRoute({
+    onLoginSuccess: () => setNotice('카카오 로그인이 완료되었습니다.'),
+    onRouteChange: next => {
+      if (!next.postId) viewedPostIdRef.current = null;
       setComposing(false);
       setError('');
-      setRoute(next);
     }
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  });
+
+  const feed = useMarketplaceFeed({
+    enabled: !route.postId && route.tab === 'feed',
+    revision,
+    onError: setError
+  });
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedKeyword(keyword), 250);
-    return () => clearTimeout(timer);
-  }, [keyword]);
+    request('/auth/config')
+      .then(cfg => setDemoEnabled(!!cfg?.demoLoginEnabled))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -116,35 +86,12 @@ export function MakerLinkApp() {
     return () => { active = false; };
   }, [route.tab, route.postId, revision]);
 
-  useEffect(() => {
-    if (route.postId || route.tab !== 'feed') return;
-    let active = true;
-    setFeedState(prev => ({ ...prev, loading: true }));
-    request(buildFeedPath({ category, keyword: debouncedKeyword, offset: 0 })).then(data => {
-      if (!active) return;
-      setFeedState({ items: data.items || [], hasMore: !!data.hasMore, loading: false });
-    }).catch(e => {
-      if (!active) return;
-      setFeedState(prev => ({ ...prev, loading: false }));
-      setError(e.message);
-    });
-    return () => { active = false; };
-  }, [route.tab, route.postId, category, debouncedKeyword, revision]);
-
   function navigate(nextTab, message = '') {
-    fromTabRef.current = nextTab;
     viewedPostIdRef.current = null;
     setComposing(false);
     setError('');
     setNotice(message);
-    const targetHash = '#' + nextTab;
-    const sameLogicalRoute = route.tab === nextTab && route.postId === null;
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
-    }
-    if (sameLogicalRoute) {
-      setRevision(r => r + 1);
-    }
+    moveRoute(nextTab);
   }
 
   async function perform(operation) {
@@ -157,32 +104,22 @@ export function MakerLinkApp() {
 
   function openPost(post) {
     perform(async () => {
-      fromTabRef.current = route.tab;
       await request('/posts/' + post.id + '/events', 'POST', { eventType: 'VIEW' });
       viewedPostIdRef.current = post.id;
       setComposing(false);
-      window.location.hash = '#post/' + post.id;
+      openPostRoute(post.id);
     });
-  }
-
-  async function loadMorePosts() {
-    if (feedState.loading || !feedState.hasMore) return;
-    setFeedState(prev => ({ ...prev, loading: true }));
-    try {
-      const data = await request(buildFeedPath({ category, keyword: debouncedKeyword, offset: feedState.items.length }));
-      setFeedState(prev => {
-        const seen = new Set(prev.items.map(item => item.id));
-        const nextItems = [...prev.items, ...(data.items || []).filter(item => !seen.has(item.id))];
-        return { items: nextItems, hasMore: !!data.hasMore, loading: false };
-      });
-    } catch (e) {
-      setFeedState(prev => ({ ...prev, loading: false }));
-      setError(e.message);
-    }
   }
 
   function saveCompany(values) {
     perform(async () => { await request('/companies/me', 'PUT', values); navigate(route.tab, '기업 정보를 저장했습니다.'); });
+  }
+
+  function demoLogin(role) {
+    perform(async () => {
+      const res = await request('/auth/demo', 'POST', { role });
+      navigate(route.tab, `${res.companyName} 체험 계정으로 로그인했습니다.`);
+    });
   }
 
   const detail = screen?.detailPost || null;
@@ -191,7 +128,7 @@ export function MakerLinkApp() {
     if (!screen) {
       if (error) {
         return <div className="page-content error-actions">
-          <button type="button" className="filter" onClick={() => setRevision(r => r + 1)}>다시 불러오기</button>
+          <button type="button" className="filter" onClick={refresh}>다시 불러오기</button>
           {route.postId && <button type="button" className="filter" onClick={() => navigate('feed')}>홈으로 이동</button>}
         </div>;
       }
@@ -218,20 +155,32 @@ export function MakerLinkApp() {
     }
     if (route.tab === 'feed') {
       return <MarketplaceFeed
-        posts={feedState.items}
-        category={category}
-        keyword={keyword}
-        hasMore={feedState.hasMore}
-        loadingFeed={feedState.loading}
-        onCategoryChange={setCategory}
-        onKeywordChange={setKeyword}
-        onResetFilter={() => { setCategory('전체'); setKeyword(''); setDebouncedKeyword(''); }}
+        posts={feed.items}
+        category={feed.category}
+        keyword={feed.keyword}
+        hasMore={feed.hasMore}
+        loadingFeed={feed.loading}
+        onCategoryChange={feed.setCategory}
+        onKeywordChange={feed.setKeyword}
+        onResetFilter={feed.resetFilter}
         onRegister={() => navigate('register')}
-        onLoadMore={loadMorePosts}
+        onLoadMore={feed.loadMore}
         onOpen={openPost}
       />;
     }
-    if (!session.userId) return <section className="page-content"><p>상단의 카카오 로그인으로 계속해 주세요.</p></section>;
+    if (!session.userId) {
+      return <section className="page-content">
+        <div className="empty-state">
+          <p>상단의 카카오 로그인{demoEnabled ? ' 또는 아래 체험 계정' : ''}으로 계속해 주세요.</p>
+          {demoEnabled && (
+            <div className="demo-actions">
+              <button type="button" className="primary-action" onClick={() => demoLogin('buyer')}>구매기업 체험 (한빛정밀)</button>
+              <button type="button" className="filter" onClick={() => demoLogin('supplier')}>공급기업 체험 (대성패키징)</button>
+            </div>
+          )}
+        </div>
+      </section>;
+    }
     if (!company) return <section className="page-content"><p>첫 이용 시 소속 기업을 등록해 주세요.</p><CompanyProfileForm onSave={saveCompany} /></section>;
     if (route.tab === 'register') return <MaterialPostForm onSave={values => perform(async () => { await request('/posts', 'POST', values); navigate('feed', '게시물이 등록되었습니다.'); })} />;
     if (route.tab === 'performance') return <PerformanceDashboard totals={dashboard.totals} posts={dashboard.items} />;
@@ -243,7 +192,7 @@ export function MakerLinkApp() {
       onSave={saveCompany}
       onDecide={(id, status) => perform(async () => {
         await request('/offers/' + id + '/status', 'PATCH', { status });
-        navigate('activity', status === 'ACCEPTED' ? '매칭이 완료되었습니다.' : '제안을 거절했습니다.');
+        navigate('activity', status === 'ACCEPTED' ? '매칭이 완료되었습니다. 상대 기업 연락처가 공개되었습니다.' : '제안을 거절했습니다.');
       })}
     />;
   }
@@ -255,6 +204,15 @@ export function MakerLinkApp() {
       session={screen?.session}
       onLogout={() => perform(async () => { await request('/auth/logout', 'POST'); navigate('feed', '로그아웃했습니다.'); })}
     />
+    {demoEnabled && (
+      <div className="demo-bar" role="region" aria-label="포트폴리오 체험 계정 전환">
+        <span>{screen?.session?.userId ? '체험 계정 전환' : '카카오 없이 체험'}</span>
+        <div className="demo-actions">
+          <button type="button" className="filter" onClick={() => demoLogin('buyer')}>구매기업(한빛정밀)</button>
+          <button type="button" className="filter" onClick={() => demoLogin('supplier')}>공급기업(대성패키징)</button>
+        </div>
+      </div>
+    )}
     {error && <p className="feedback error" role="alert">{error}</p>}
     {notice && <p className="feedback" role="status">{notice}</p>}
     {renderPage()}<BottomNavigation activeTab={route.tab} onChange={navigate} />

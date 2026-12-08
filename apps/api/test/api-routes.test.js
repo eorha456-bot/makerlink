@@ -6,9 +6,11 @@ process.env.WEB_ORIGIN = 'http://localhost:5173';
 process.env.KAKAO_REST_API_KEY = 'dummy-key';
 process.env.KAKAO_CLIENT_SECRET = 'dummy-secret';
 process.env.KAKAO_REDIRECT_URI = 'http://localhost:4000/api/auth/kakao/callback';
+delete process.env.ENABLE_DEMO_LOGIN;
 
 const { mysqlPool } = require('../src/config/mysql.pool');
 const { createSessionToken } = require('../src/modules/auth/auth.service');
+const { ensureSchemaUpToDate } = require('../src/config/database-bootstrap');
 const { eventGuard } = require('../src/modules/posts/posts.router');
 const { app } = require('../src/server');
 
@@ -60,6 +62,7 @@ test.after(async () => {
 
 test.beforeEach(() => {
   eventGuard.reset();
+  delete process.env.ENABLE_DEMO_LOGIN;
 });
 
 async function api(path, { method = 'GET', body, cookie } = {}) {
@@ -100,23 +103,53 @@ test('GET /api/auth/session enforces exact cookie boundary and POST /logout clea
   assert.match(logout.headers.get('set-cookie') || '', /makerlink_session=;/);
 });
 
-test('GET/PUT /api/companies/me supports introduction field and validates length', async () => {
+test('Demo login is opt-in via ENABLE_DEMO_LOGIN and validates role allowlist', async () => {
+  const cfgOff = await api('/api/auth/config');
+  assert.equal(cfgOff.status, 200);
+  assert.equal(cfgOff.json.demoLoginEnabled, false);
+
+  const disabled = await api('/api/auth/demo', { method: 'POST', body: { role: 'buyer' } });
+  assert.equal(disabled.status, 404);
+
+  process.env.ENABLE_DEMO_LOGIN = 'true';
+  const cfgOn = await api('/api/auth/config');
+  assert.equal(cfgOn.json.demoLoginEnabled, true);
+
+  const invalidRole = await api('/api/auth/demo', { method: 'POST', body: { role: 'admin' } });
+  assert.equal(invalidRole.status, 400);
+
+  // Mock idempotent seedDemoData (3 account upserts -> 6 statements + existing posts check > 0)
+  setMockResponses([
+    [{ insertId: 101 }], [{ insertId: 201 }],
+    [{ insertId: 102 }], [{ insertId: 202 }],
+    [{ insertId: 103 }], [{ insertId: 203 }],
+    [[{ count: 6 }]]
+  ]);
+  const okDemo = await api('/api/auth/demo', { method: 'POST', body: { role: 'buyer' } });
+  assert.equal(okDemo.status, 200);
+  assert.equal(okDemo.json.userId, 101);
+  assert.match(okDemo.headers.get('set-cookie') || '', /makerlink_session=/);
+});
+
+test('GET/PUT /api/companies/me supports contact and introduction fields and validates length', async () => {
   const cookie = `makerlink_session=${createSessionToken({ id: 3 })}`;
   setMockResponses([
-    [[{ id: 10, name: '한빛정밀', industry: '금속가공', region: '시흥', introduction: 'CNC 정밀 부품 전문' }]]
+    [[{ id: 10, name: '한빛정밀', industry: '금속가공', region: '시흥', contact: '031-492-1180', introduction: 'CNC 정밀 부품 전문' }]]
   ]);
   const getRes = await api('/api/companies/me', { cookie });
   assert.equal(getRes.status, 200);
+  assert.equal(getRes.json.contact, '031-492-1180');
   assert.equal(getRes.json.introduction, 'CNC 정밀 부품 전문');
 
   setMockResponses([[{ affectedRows: 1 }]]);
   const putRes = await api('/api/companies/me', {
     method: 'PUT',
     cookie,
-    body: { name: '한빛정밀', industry: '금속가공', region: '시흥', introduction: '소량 다품종 대응' }
+    body: { name: '한빛정밀', industry: '금속가공', region: '시흥', contact: 'sales@hanbit.kr', introduction: '소량 다품종 대응' }
   });
   assert.equal(putRes.status, 204);
-  assert.equal(executedSql[0].params[4], '소량 다품종 대응');
+  assert.equal(executedSql[0].params[4], 'sales@hanbit.kr');
+  assert.equal(executedSql[0].params[5], '소량 다품종 대응');
 
   const badRes = await api('/api/companies/me', {
     method: 'PUT',
@@ -126,23 +159,29 @@ test('GET/PUT /api/companies/me supports introduction field and validates length
   assert.equal(badRes.status, 400);
 });
 
-test('GET /api/posts supports pagination, filtering, and myOfferStatus attachment', async () => {
+test('GET /api/posts supports pagination, filtering, ID-scoped metrics, and myOfferStatus attachment', async () => {
   const cookie = `makerlink_session=${createSessionToken({ id: 5 })}`;
   setMockResponses([
     [[
-      { id: 12, companyId: 2, company: '대성포장', type: 'REQUEST', title: '골판지 박스', category: '포장재', specification: '400x300', quantity: 500, deadline: '2026-12-10', status: 'OPEN', views: 5, clicks: 2, offers: 1, matched: 0 },
-      { id: 11, companyId: 3, company: '삼진수지', type: 'SUPPLY', title: 'PE 필름', category: '포장재', specification: '0.05T', quantity: 200, deadline: null, status: 'OPEN', views: 2, clicks: 0, offers: 0, matched: 0 },
-      { id: 10, companyId: 4, company: '유성박스', type: 'REQUEST', title: '초과행', category: '포장재', specification: 'A', quantity: 10, deadline: null, status: 'OPEN', views: 0, clicks: 0, offers: 0, matched: 0 }
+      { id: 12, companyId: 2, company: '대성포장', type: 'REQUEST', title: '골판지 박스', category: '포장재', specification: '400x300', quantity: 500, deadline: '2026-12-10', status: 'OPEN' },
+      { id: 11, companyId: 3, company: '삼진수지', type: 'SUPPLY', title: 'PE 필름', category: '포장재', specification: '0.05T', quantity: 200, deadline: null, status: 'OPEN' },
+      { id: 10, companyId: 4, company: '유성박스', type: 'REQUEST', title: '초과행', category: '포장재', specification: 'A', quantity: 10, deadline: null, status: 'OPEN' }
     ]],
+    [[{ post_id: 12, views: 5, clicks: 2 }, { post_id: 11, views: 2, clicks: 0 }]], // scoped post_events
+    [[{ post_id: 12, offers: 1, matched: 0 }]], // scoped offers
     [[{ id: 99 }]], // viewer company lookup
-    [[{ post_id: 12, status: 'PENDING' }]] // offers status lookup
+    [[{ post_id: 12, status: 'PENDING' }]] // my offers status lookup
   ]);
   const res = await api('/api/posts?category=%ED%8F%AC%EC%9E%A5%EC%9E%AC&q=%EB%B0%95%EC%8A%A4&limit=2&offset=0', { cookie });
   assert.equal(res.status, 200);
   assert.equal(res.json.items.length, 2);
   assert.equal(res.json.hasMore, true);
+  assert.equal(res.json.items[0].views, 5);
+  assert.equal(res.json.items[0].offers, 1);
   assert.equal(res.json.items[0].myOfferStatus, 'PENDING');
+  assert.equal(res.json.items[1].offers, 0);
   assert.equal(res.json.items[1].myOfferStatus, null);
+  assert.match(executedSql[1].sql, /WHERE post_id IN \(\?,\?\)/);
 
   const badLimit = await api('/api/posts?limit=500');
   assert.equal(badLimit.status, 400);
@@ -184,7 +223,6 @@ test('POST /api/posts/:postId/events suppresses duplicates silently and validate
   const first = await api('/api/posts/77/events', { method: 'POST', cookie, body: { eventType: 'VIEW' } });
   assert.equal(first.status, 201);
 
-  // Duplicate VIEW within cooldown returns 204 without hitting DB
   setMockResponses([]);
   const dup = await api('/api/posts/77/events', { method: 'POST', cookie, body: { eventType: 'VIEW' } });
   assert.equal(dup.status, 204);
@@ -194,7 +232,7 @@ test('POST /api/posts/:postId/events suppresses duplicates silently and validate
   assert.equal(missing.status, 404);
 });
 
-test('Offers lifecycle enforces ownership, duplicate checks, acceptance, and rejection rollback to OPEN', async () => {
+test('Offers lifecycle enforces ownership, ER_DUP_ENTRY -> 409, acceptance, rejection rollback, and matched contact', async () => {
   const buyerCookie = `makerlink_session=${createSessionToken({ id: 1 })}`;
   const supplierCookie = `makerlink_session=${createSessionToken({ id: 2 })}`;
 
@@ -205,6 +243,17 @@ test('Offers lifecycle enforces ownership, duplicate checks, acceptance, and rej
   ]);
   const ownOffer = await api('/api/offers', { method: 'POST', cookie: supplierCookie, body: { postId: 100, message: '자사 제안' } });
   assert.equal(ownOffer.status, 403);
+  assert.equal(lastTxState.rolledBack, true);
+
+  // Race-condition ER_DUP_ENTRY maps cleanly to 409
+  setMockResponses([
+    [[{ id: 50 }]],
+    [[{ id: 100, status: 'OPEN', company_id: 10 }]],
+    [[]],
+    () => { throw Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' }); }
+  ]);
+  const dupRace = await api('/api/offers', { method: 'POST', cookie: supplierCookie, body: { postId: 100, message: '중복 제안' } });
+  assert.equal(dupRace.status, 409);
   assert.equal(lastTxState.rolledBack, true);
 
   // Valid offer transitions post to NEGOTIATING
@@ -235,6 +284,20 @@ test('Offers lifecycle enforces ownership, duplicate checks, acceptance, and rej
   assert.equal(lastTxState.committed, true);
   assert.match(executedSql[6].sql, /status='MATCHED'/);
 
+  // GET /api/offers/mine conditionally exposes counterpartyContact only for ACCEPTED rows
+  setMockResponses([
+    [[{ id: 10 }]],
+    [[
+      { id: 501, status: 'ACCEPTED', message: '납품 가능', title: '박스', ownerId: 10, sender: '대성', recipient: '한빛', counterpartyContact: '032-814-7720' },
+      { id: 502, status: 'PENDING', message: '문의', title: '볼트', ownerId: 10, sender: '삼진', recipient: '한빛', counterpartyContact: null }
+    ]]
+  ]);
+  const mine = await api('/api/offers/mine', { cookie: buyerCookie });
+  assert.equal(mine.status, 200);
+  assert.equal(mine.json.items[0].counterpartyContact, '032-814-7720');
+  assert.equal(mine.json.items[1].counterpartyContact, null);
+  assert.match(executedSql[1].sql, /WHEN o\.status='ACCEPTED'/);
+
   // Buyer rejects offer -> attempts to revert post to OPEN when no pending offers remain
   setMockResponses([
     [[{ id: 10 }]],
@@ -249,16 +312,37 @@ test('Offers lifecycle enforces ownership, duplicate checks, acceptance, and rej
   assert.match(executedSql[5].sql, /status='OPEN'/);
 });
 
-test('GET /api/analytics/dashboard aggregates totals across company posts', async () => {
+test('GET /api/analytics/dashboard aggregates ID-scoped metrics across company posts', async () => {
   const cookie = `makerlink_session=${createSessionToken({ id: 1 })}`;
   setMockResponses([
     [[{ id: 10 }]],
     [[
-      { id: 1, title: '박스', views: 10, clicks: 4, offers: 2, matched: 1 },
-      { id: 2, title: '볼트', views: 5, clicks: 1, offers: 1, matched: 0 }
-    ]]
+      { id: 1, title: '박스' },
+      { id: 2, title: '볼트' }
+    ]],
+    [[{ post_id: 1, views: 10, clicks: 4 }, { post_id: 2, views: 5, clicks: 1 }]],
+    [[{ post_id: 1, offers: 2, matched: 1 }, { post_id: 2, offers: 1, matched: 0 }]]
   ]);
   const res = await api('/api/analytics/dashboard', { cookie });
   assert.equal(res.status, 200);
   assert.deepEqual(res.json.totals, { views: 15, clicks: 5, offers: 3, matched: 1 });
+});
+
+test('ensureSchemaUpToDate applies missing contact column and indexes idempotently', async () => {
+  setMockResponses([
+    [[]], // contact column missing
+    [{ affectedRows: 0 }], // ALTER TABLE companies ADD COLUMN contact
+    [[]], // idx_post_events_post_type missing
+    [{ affectedRows: 0 }], // CREATE INDEX idx_post_events_post_type
+    [[{ 1: 1 }]], // idx_offers_post_status already exists
+    [[]], // uq_offers_post_company missing
+    [[]], // no legacy duplicates
+    [{ affectedRows: 0 }] // ALTER TABLE offers ADD CONSTRAINT uq_offers_post_company
+  ]);
+  await ensureSchemaUpToDate(mysqlPool);
+  const queries = executedSql.map(entry => entry.sql);
+  assert.ok(queries.some(sql => /ADD COLUMN contact/.test(sql)));
+  assert.ok(queries.some(sql => /CREATE INDEX idx_post_events_post_type/.test(sql)));
+  assert.ok(!queries.some(sql => /CREATE INDEX idx_offers_post_status/.test(sql)));
+  assert.ok(queries.some(sql => /ADD CONSTRAINT uq_offers_post_company/.test(sql)));
 });

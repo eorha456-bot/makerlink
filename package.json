@@ -7,6 +7,7 @@
     "dev:web": "npm run dev --workspace=@makerlink/web",
     "dev:api": "npm run dev --workspace=@makerlink/api",
     "build": "npm run build --workspace=@makerlink/web",
-    "test": "npm test --workspace=@makerlink/api"
+    "test": "npm test --workspace=@makerlink/api",
+    "seed:demo": "npm run seed:demo --workspace=@makerlink/api"
   }
 }

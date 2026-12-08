@@ -16,28 +16,39 @@ async function withTransaction(work) {
     throw error;
   } finally { db.release(); }
 }
-offersRouter.get('/mine', async (req,res) => {
-  const [items] = await mysqlPool.execute(`SELECT o.id,o.status,o.message,p.title,
-    p.company_id AS ownerId,c.company_name AS sender,owner.company_name AS recipient
+offersRouter.get('/mine', async (req, res) => {
+  const [items] = await mysqlPool.execute(`SELECT o.id, o.status, o.message, p.title,
+    p.company_id AS ownerId, c.company_name AS sender, owner.company_name AS recipient,
+    CASE
+      WHEN o.status='ACCEPTED' AND p.company_id=? THEN c.contact
+      WHEN o.status='ACCEPTED' AND o.company_id=? THEN owner.contact
+      ELSE NULL
+    END AS counterpartyContact
     FROM offers o JOIN posts p ON p.id=o.post_id JOIN companies c ON c.id=o.company_id
     JOIN companies owner ON owner.id=p.company_id
-    WHERE o.company_id=? OR p.company_id=? ORDER BY o.id DESC`,[req.companyId,req.companyId]);
+    WHERE o.company_id=? OR p.company_id=? ORDER BY o.id DESC`,
+    [req.companyId, req.companyId, req.companyId, req.companyId]);
   res.json({ items });
 });
-offersRouter.post('/', async (req,res) => {
-  const message = textField(req.body.message,2000,'제안 내용');
-  const id = await withTransaction(async db => {
-    const [[post]] = await db.execute('SELECT id,status,company_id FROM posts WHERE id=? FOR UPDATE',[req.body.postId ?? null]);
-    if (!post) fail(404,'게시물이 없습니다.');
-    if (post.company_id === req.companyId) fail(403,'자사 게시물입니다.');
-    if (!['OPEN','NEGOTIATING'].includes(post.status)) fail(409,'종료된 게시물입니다.');
-    const [[existing]] = await db.execute('SELECT id FROM offers WHERE post_id=? AND company_id=?',[post.id,req.companyId]);
-    if (existing) fail(409,'이미 제안 또는 문의를 보낸 게시물입니다.');
-    const [result] = await db.execute('INSERT INTO offers(post_id,company_id,message) VALUES(?,?,?)',[post.id,req.companyId,message]);
-    await db.execute("UPDATE posts SET status='NEGOTIATING' WHERE id=?",[post.id]);
-    return result.insertId;
-  });
-  res.status(201).json({ id });
+offersRouter.post('/', async (req, res) => {
+  const message = textField(req.body.message, 2000, '제안 내용');
+  try {
+    const id = await withTransaction(async db => {
+      const [[post]] = await db.execute('SELECT id,status,company_id FROM posts WHERE id=? FOR UPDATE', [req.body.postId ?? null]);
+      if (!post) fail(404, '게시물이 없습니다.');
+      if (post.company_id === req.companyId) fail(403, '자사 게시물입니다.');
+      if (!['OPEN', 'NEGOTIATING'].includes(post.status)) fail(409, '종료된 게시물입니다.');
+      const [[existing]] = await db.execute('SELECT id FROM offers WHERE post_id=? AND company_id=?', [post.id, req.companyId]);
+      if (existing) fail(409, '이미 제안 또는 문의를 보낸 게시물입니다.');
+      const [result] = await db.execute('INSERT INTO offers(post_id,company_id,message) VALUES(?,?,?)', [post.id, req.companyId, message]);
+      await db.execute("UPDATE posts SET status='NEGOTIATING' WHERE id=?", [post.id]);
+      return result.insertId;
+    });
+    res.status(201).json({ id });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') fail(409, '이미 제안 또는 문의를 보낸 게시물입니다.');
+    throw error;
+  }
 });
 offersRouter.patch('/:offerId/status', async (req,res) => {
   if (!['ACCEPTED','REJECTED'].includes(req.body.status)) fail(400,'처리 상태를 확인해 주세요.');

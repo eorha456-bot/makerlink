@@ -14,6 +14,7 @@ CREATE TABLE companies (
   company_name VARCHAR(150) NOT NULL,
   business_type VARCHAR(100) NOT NULL,
   region VARCHAR(100) NULL,
+  contact VARCHAR(150) NULL,
   introduction TEXT NULL,
   CONSTRAINT fk_companies_user FOREIGN KEY (user_id) REFERENCES users(id)
 );

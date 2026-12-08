@@ -3,7 +3,7 @@ const { mysqlPool } = require('../../config/mysql.pool');
 const { requireSession, requireCompany, readSession } = require('../auth/session.middleware');
 const { fail, textField } = require('../../shared/requestValidation');
 const { createEventGuard } = require('../../shared/eventRateLimit');
-const { materialPostQuery } = require('./material-post-query');
+const { materialPostBaseQuery, attachPostMetrics } = require('./material-post-query');
 
 const CATEGORIES = ['포장재', '부품', '소모품', '원자재', '기타'];
 const eventGuard = createEventGuard();
@@ -55,25 +55,28 @@ postsRouter.get('/', async (req, res) => {
   }
   const whereClause = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
   const limitClause = limit > 0 ? ` LIMIT ${limit + 1} OFFSET ${offset}` : '';
-  const [rows] = await mysqlPool.execute(materialPostQuery + whereClause + ' ORDER BY p.id DESC' + limitClause, params);
+  const [rows] = await mysqlPool.execute(materialPostBaseQuery + whereClause + ' ORDER BY p.id DESC' + limitClause, params);
   const hasMore = limit > 0 && rows.length > limit;
   const sliced = hasMore ? rows.slice(0, limit) : rows;
+  const withMetrics = await attachPostMetrics(mysqlPool, sliced);
   const viewerCompanyId = await findViewerCompanyId(req);
-  const items = await attachMyOfferStatus(sliced, viewerCompanyId);
+  const items = await attachMyOfferStatus(withMetrics, viewerCompanyId);
   res.json({ items, hasMore });
 });
 
 postsRouter.get('/mine', requireSession, requireCompany, async (req, res) => {
-  const [items] = await mysqlPool.execute(materialPostQuery + ' WHERE p.company_id=? ORDER BY p.id DESC', [req.companyId]);
+  const [rows] = await mysqlPool.execute(materialPostBaseQuery + ' WHERE p.company_id=? ORDER BY p.id DESC', [req.companyId]);
+  const items = await attachPostMetrics(mysqlPool, rows);
   res.json({ items });
 });
 
 postsRouter.get('/:postId', async (req, res) => {
   if (!/^\d+$/.test(req.params.postId)) fail(404, '게시물이 없습니다.');
-  const [rows] = await mysqlPool.execute(materialPostQuery + ' WHERE p.id=?', [Number(req.params.postId)]);
+  const [rows] = await mysqlPool.execute(materialPostBaseQuery + ' WHERE p.id=?', [Number(req.params.postId)]);
   if (!rows.length) fail(404, '게시물이 없습니다.');
+  const withMetrics = await attachPostMetrics(mysqlPool, rows);
   const viewerCompanyId = await findViewerCompanyId(req);
-  const [post] = await attachMyOfferStatus(rows, viewerCompanyId);
+  const [post] = await attachMyOfferStatus(withMetrics, viewerCompanyId);
   res.json(post);
 });
 
