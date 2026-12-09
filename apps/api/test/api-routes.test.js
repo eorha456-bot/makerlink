@@ -346,3 +346,62 @@ test('ensureSchemaUpToDate applies missing contact column and indexes idempotent
   assert.ok(!queries.some(sql => /CREATE INDEX idx_offers_post_status/.test(sql)));
   assert.ok(queries.some(sql => /ADD CONSTRAINT uq_offers_post_company/.test(sql)));
 });
+
+test('Security headers and malformed/oversized JSON handling return safe responses', async () => {
+  const health = await api('/api/health');
+  assert.equal(health.headers.get('x-powered-by'), null);
+  assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(health.headers.get('x-frame-options'), 'DENY');
+  assert.equal(health.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+
+  const malformed = await fetch(baseUrl + '/api/posts/1/events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"eventType":'
+  });
+  assert.equal(malformed.status, 400);
+
+  const oversized = await fetch(baseUrl + '/api/posts/1/events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventType: 'VIEW', pad: 'a'.repeat(20 * 1024) })
+  });
+  assert.equal(oversized.status, 413);
+});
+
+test('Routes validate numeric IDs, tolerate missing bodies, and reject offer decisions on CLOSED posts', async () => {
+  const cookie = `makerlink_session=${createSessionToken({ id: 1 })}`;
+
+  const emptyEvent = await api('/api/posts/1/events', { method: 'POST' });
+  assert.equal(emptyEvent.status, 400);
+
+  const badEventPostId = await api('/api/posts/abc/events', { method: 'POST', body: { eventType: 'VIEW' } });
+  assert.equal(badEventPostId.status, 404);
+
+  setMockResponses([[[{ id: 10 }]]]);
+  const badClosePostId = await api('/api/posts/abc/close', { method: 'PATCH', cookie });
+  assert.equal(badClosePostId.status, 404);
+
+  setMockResponses([[[{ id: 10 }]]]);
+  const badOfferId = await api('/api/offers/abc/status', { method: 'PATCH', cookie, body: { status: 'ACCEPTED' } });
+  assert.equal(badOfferId.status, 404);
+
+  setMockResponses([[[{ id: 10 }]]]);
+  const emptyOffer = await api('/api/offers', { method: 'POST', cookie });
+  assert.equal(emptyOffer.status, 400);
+
+  const emptyCompany = await api('/api/companies/me', { method: 'PUT', cookie });
+  assert.equal(emptyCompany.status, 400);
+
+  // Offer status update on a CLOSED post must return 409
+  setMockResponses([
+    [[{ id: 10 }]],
+    [[{ post_id: 100 }]],
+    [[{ company_id: 10, status: 'CLOSED' }]],
+    [[{ status: 'PENDING' }]]
+  ]);
+  const closedPostDecision = await api('/api/offers/501/status', { method: 'PATCH', cookie, body: { status: 'ACCEPTED' } });
+  assert.equal(closedPostDecision.status, 409);
+  assert.equal(lastTxState.rolledBack, true);
+});
+

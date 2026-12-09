@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { request } from '../shared/api/makerlinkApi';
 
 const PAGE_SIZE = 20;
@@ -15,6 +15,7 @@ export function useMarketplaceFeed({ enabled, revision, onError }) {
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [feedState, setFeedState] = useState({ items: [], hasMore: false, loading: false });
+  const hadErrorRef = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedKeyword(keyword), 250);
@@ -28,10 +29,15 @@ export function useMarketplaceFeed({ enabled, revision, onError }) {
     request(buildFeedPath({ category, keyword: debouncedKeyword, offset: 0 }))
       .then(data => {
         if (!active) return;
+        if (hadErrorRef.current) {
+          hadErrorRef.current = false;
+          onError?.('');
+        }
         setFeedState({ items: data.items || [], hasMore: !!data.hasMore, loading: false });
       })
       .catch(e => {
         if (!active) return;
+        hadErrorRef.current = true;
         setFeedState(prev => ({ ...prev, loading: false }));
         onError?.(e.message);
       });
@@ -43,12 +49,17 @@ export function useMarketplaceFeed({ enabled, revision, onError }) {
     setFeedState(prev => ({ ...prev, loading: true }));
     try {
       const data = await request(buildFeedPath({ category, keyword: debouncedKeyword, offset: feedState.items.length }));
+      if (hadErrorRef.current) {
+        hadErrorRef.current = false;
+        onError?.('');
+      }
       setFeedState(prev => {
         const seen = new Set(prev.items.map(item => item.id));
         const nextItems = [...prev.items, ...(data.items || []).filter(item => !seen.has(item.id))];
         return { items: nextItems, hasMore: !!data.hasMore, loading: false };
       });
     } catch (e) {
+      hadErrorRef.current = true;
       setFeedState(prev => ({ ...prev, loading: false }));
       onError?.(e.message);
     }

@@ -9,11 +9,12 @@ companyRouter.get('/me', async (req, res) => {
   res.json(company || null);
 });
 companyRouter.put('/me', async (req, res) => {
-  const name = textField(req.body.name, 150, '회사명');
-  const industry = textField(req.body.industry, 100, '업종');
-  const region = textField(req.body.region, 100, '지역', false) || null;
-  const contact = textField(req.body.contact, 150, '담당자 연락처', false) || null;
-  const introduction = textField(req.body.introduction, 1000, '기업 소개', false) || null;
+  const body = req.body || {};
+  const name = textField(body.name, 150, '회사명');
+  const industry = textField(body.industry, 100, '업종');
+  const region = textField(body.region, 100, '지역', false) || null;
+  const contact = textField(body.contact, 150, '담당자 연락처', false) || null;
+  const introduction = textField(body.introduction, 1000, '기업 소개', false) || null;
   await mysqlPool.execute(
     'INSERT INTO companies(user_id,company_name,business_type,region,contact,introduction) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE company_name=?,business_type=?,region=?,contact=?,introduction=?',
     [req.userId, name, industry, region, contact, introduction, name, industry, region, contact, introduction]);

@@ -23,6 +23,6 @@ export function CompanyActivity({ company, items, posts, onOpen, onSave, onDecid
     })}
     <h2>내 게시물</h2>{!posts.length && <p>등록한 게시물이 없습니다.</p>}
     {posts.map(p => <MarketplacePostCard key={p.id} post={p} onOpen={onOpen} />)}
-    <details><summary>기업 프로필 수정</summary><CompanyProfileForm company={company} onSave={onSave} /></details>
+    <details><summary>기업 프로필 수정</summary><CompanyProfileForm key={company?.id} company={company} onSave={onSave} /></details>
   </section>;
 }

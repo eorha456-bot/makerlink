@@ -110,16 +110,20 @@ async function seedDemoData(pool) {
     const postId = res.insertId;
     postIds.push(postId);
 
+    const eventPlaceholders = [];
+    const eventParams = [];
     for (let i = 0; i < item.views; i += 1) {
-      await pool.execute(
-        "INSERT INTO post_events (post_id, user_id, event_type) VALUES (?, ?, 'VIEW')",
-        [postId, i % 2 === 0 ? supplier.userId : partner.userId]
-      );
+      eventPlaceholders.push("(?, ?, 'VIEW')");
+      eventParams.push(postId, i % 2 === 0 ? supplier.userId : partner.userId);
     }
     for (let i = 0; i < item.clicks; i += 1) {
+      eventPlaceholders.push("(?, ?, 'CONTACT_CLICK')");
+      eventParams.push(postId, i % 2 === 0 ? supplier.userId : partner.userId);
+    }
+    if (eventPlaceholders.length) {
       await pool.execute(
-        "INSERT INTO post_events (post_id, user_id, event_type) VALUES (?, ?, 'CONTACT_CLICK')",
-        [postId, i % 2 === 0 ? supplier.userId : partner.userId]
+        `INSERT INTO post_events (post_id, user_id, event_type) VALUES ${eventPlaceholders.join(', ')}`,
+        eventParams
       );
     }
   }
@@ -146,7 +150,7 @@ async function ensureDemoAccount(pool, role) {
 
 if (require.main === module) {
   const path = require('node:path');
-  require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
+  require('dotenv').config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
   const { mysqlPool } = require('../../config/mysql.pool');
   const { bootstrapDatabase } = require('../../config/database-bootstrap');
   bootstrapDatabase(mysqlPool)

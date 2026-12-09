@@ -1,5 +1,5 @@
 const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
 if (!process.env.WEB_ORIGIN && process.env.RAILWAY_PUBLIC_DOMAIN) {
   process.env.WEB_ORIGIN = 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN;
 }
@@ -14,9 +14,19 @@ const { offersRouter } = require('./modules/offers/offers.router');
 const { analyticsRouter } = require('./modules/analytics/analytics.router');
 
 const app = express();
+app.disable('x-powered-by');
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  }
+  next();
+});
 app.use(cors({ origin: process.env.WEB_ORIGIN, credentials: true }));
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
 app.use('/api/companies', require('./modules/companies/company-profile.router').companyRouter);
 app.get('/api/health', (_request, response) => response.json({ status: 'ok', service: 'makerlink-api' }));
 app.use('/api/auth', authRouter);
@@ -35,6 +45,8 @@ app.use('/api', (_req, res) => res.status(404).json({ message: 'Unknown API rout
 app.use(express.static(path.resolve(__dirname, '../../web/dist')));
 app.use((error, _request, response, _next) => {
   if (error.publicStatus) return response.status(error.publicStatus).json({ message: error.message });
+  if (error.type === 'entity.parse.failed') return response.status(400).json({ message: '요청 형식을 확인해 주세요.' });
+  if (error.type === 'entity.too.large') return response.status(413).json({ message: '요청 본문이 너무 큽니다.' });
   console.error(error.message);
   response.status(500).json({ message: 'The server could not complete the request.' });
 });

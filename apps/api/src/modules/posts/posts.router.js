@@ -81,14 +81,15 @@ postsRouter.get('/:postId', async (req, res) => {
 });
 
 postsRouter.post('/', requireSession, requireCompany, async (req, res) => {
-  const { type, category, quantity, deadline } = req.body;
+  const body = req.body || {};
+  const { type, category, quantity, deadline } = body;
   if (!['REQUEST', 'SUPPLY'].includes(type) || !CATEGORIES.includes(category))
     fail(400, '거래 유형과 분류를 확인해 주세요.');
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647) fail(400, '수량은 양의 정수로 입력해 주세요.');
   if (deadline && (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || !Number.isFinite(Date.parse(deadline)) ||
       new Date(deadline).toISOString().slice(0, 10) !== deadline || deadline < '1000-01-01')) fail(400, '납기 날짜를 확인해 주세요.');
-  const title = textField(req.body.title, 200, '품목명');
-  const spec = textField(req.body.specification, 255, '규격');
+  const title = textField(body.title, 200, '품목명');
+  const spec = textField(body.specification, 255, '규격');
   const [result] = await mysqlPool.execute(
     'INSERT INTO posts(company_id,post_type,category,title,specification,quantity,due_date) VALUES(?,?,?,?,?,?,?)',
     [req.companyId, type, category, title, spec, quantity, deadline || null]);
@@ -96,14 +97,16 @@ postsRouter.post('/', requireSession, requireCompany, async (req, res) => {
 });
 
 postsRouter.patch('/:postId/close', requireSession, requireCompany, async (req, res) => {
+  if (!/^\d+$/.test(req.params.postId)) fail(404, '게시물이 없습니다.');
+  const postId = Number(req.params.postId);
   const db = await mysqlPool.getConnection();
   try {
     await db.beginTransaction();
     const [result] = await db.execute(
       "UPDATE posts SET status='CLOSED' WHERE id=? AND company_id=? AND status IN ('OPEN','NEGOTIATING')",
-      [req.params.postId, req.companyId]);
+      [postId, req.companyId]);
     if (!result.affectedRows) fail(409, '모집 중이거나 협의 중인 내 게시물만 마감할 수 있습니다.');
-    await db.execute("UPDATE offers SET status='REJECTED' WHERE post_id=? AND status='PENDING'", [req.params.postId]);
+    await db.execute("UPDATE offers SET status='REJECTED' WHERE post_id=? AND status='PENDING'", [postId]);
     await db.commit();
     res.sendStatus(204);
   } catch (error) {
@@ -113,16 +116,18 @@ postsRouter.patch('/:postId/close', requireSession, requireCompany, async (req, 
 });
 
 postsRouter.post('/:postId/events', async (req, res) => {
-  const kind = req.body.eventType;
+  if (!/^\d+$/.test(req.params.postId)) fail(404, '게시물이 없습니다.');
+  const kind = req.body?.eventType;
   if (!['VIEW', 'CONTACT_CLICK'].includes(kind)) fail(400, '알 수 없는 이벤트입니다.');
+  const postId = Number(req.params.postId);
   const session = readSession(req);
   const clientKey = session ? `u:${session.userId}` : `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
-  const verdict = eventGuard.check(clientKey, String(req.params.postId), kind);
+  const verdict = eventGuard.check(clientKey, String(postId), kind);
   if (verdict === 'RATE_LIMITED') fail(429, '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.');
   if (verdict === 'DUPLICATE') return res.sendStatus(204);
   const [result] = await mysqlPool.execute(
     'INSERT INTO post_events(post_id,user_id,event_type) SELECT id,?,? FROM posts WHERE id=?',
-    [session?.userId ?? null, kind, req.params.postId]);
+    [session?.userId ?? null, kind, postId]);
   if (!result.affectedRows) fail(404, '게시물이 없습니다.');
   res.sendStatus(201);
 });

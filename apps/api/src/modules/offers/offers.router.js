@@ -31,10 +31,11 @@ offersRouter.get('/mine', async (req, res) => {
   res.json({ items });
 });
 offersRouter.post('/', async (req, res) => {
-  const message = textField(req.body.message, 2000, '제안 내용');
+  const body = req.body || {};
+  const message = textField(body.message, 2000, '제안 내용');
   try {
     const id = await withTransaction(async db => {
-      const [[post]] = await db.execute('SELECT id,status,company_id FROM posts WHERE id=? FOR UPDATE', [req.body.postId ?? null]);
+      const [[post]] = await db.execute('SELECT id,status,company_id FROM posts WHERE id=? FOR UPDATE', [body.postId ?? null]);
       if (!post) fail(404, '게시물이 없습니다.');
       if (post.company_id === req.companyId) fail(403, '자사 게시물입니다.');
       if (!['OPEN', 'NEGOTIATING'].includes(post.status)) fail(409, '종료된 게시물입니다.');
@@ -50,21 +51,24 @@ offersRouter.post('/', async (req, res) => {
     throw error;
   }
 });
-offersRouter.patch('/:offerId/status', async (req,res) => {
-  if (!['ACCEPTED','REJECTED'].includes(req.body.status)) fail(400,'처리 상태를 확인해 주세요.');
+offersRouter.patch('/:offerId/status', async (req, res) => {
+  if (!/^\d+$/.test(req.params.offerId)) fail(404, '제안이 없습니다.');
+  const offerId = Number(req.params.offerId);
+  const nextStatus = req.body?.status;
+  if (!['ACCEPTED', 'REJECTED'].includes(nextStatus)) fail(400, '처리 상태를 확인해 주세요.');
   await withTransaction(async db => {
-    const [[link]] = await db.execute('SELECT post_id FROM offers WHERE id=?',[req.params.offerId]);
-    if (!link) fail(404,'제안이 없습니다.');
-    const [[post]] = await db.execute('SELECT company_id,status FROM posts WHERE id=? FOR UPDATE',[link.post_id]);
-    if (post.company_id !== req.companyId) fail(403,'게시물을 등록한 기업만 처리할 수 있습니다.');
-    const [[offer]] = await db.execute('SELECT status FROM offers WHERE id=? FOR UPDATE',[req.params.offerId]);
-    if (offer.status !== 'PENDING' || post.status === 'MATCHED') fail(409,'이미 처리된 제안입니다.');
-    await db.execute('UPDATE offers SET status=? WHERE id=?',[req.body.status,req.params.offerId]);
-    if (req.body.status === 'ACCEPTED') {
-      await db.execute("UPDATE offers SET status='REJECTED' WHERE post_id=? AND status='PENDING'",[link.post_id]);
-      await db.execute("UPDATE posts SET status='MATCHED' WHERE id=?",[link.post_id]);
+    const [[link]] = await db.execute('SELECT post_id FROM offers WHERE id=?', [offerId]);
+    if (!link) fail(404, '제안이 없습니다.');
+    const [[post]] = await db.execute('SELECT company_id,status FROM posts WHERE id=? FOR UPDATE', [link.post_id]);
+    if (post.company_id !== req.companyId) fail(403, '게시물을 등록한 기업만 처리할 수 있습니다.');
+    const [[offer]] = await db.execute('SELECT status FROM offers WHERE id=? FOR UPDATE', [offerId]);
+    if (offer.status !== 'PENDING' || !['OPEN', 'NEGOTIATING'].includes(post.status)) fail(409, '이미 처리된 제안입니다.');
+    await db.execute('UPDATE offers SET status=? WHERE id=?', [nextStatus, offerId]);
+    if (nextStatus === 'ACCEPTED') {
+      await db.execute("UPDATE offers SET status='REJECTED' WHERE post_id=? AND status='PENDING'", [link.post_id]);
+      await db.execute("UPDATE posts SET status='MATCHED' WHERE id=?", [link.post_id]);
     } else {
-      await db.execute("UPDATE posts SET status='OPEN' WHERE id=? AND NOT EXISTS (SELECT 1 FROM offers WHERE post_id=? AND status='PENDING')",[link.post_id,link.post_id]);
+      await db.execute("UPDATE posts SET status='OPEN' WHERE id=? AND NOT EXISTS (SELECT 1 FROM offers WHERE post_id=? AND status='PENDING')", [link.post_id, link.post_id]);
     }
   });
   res.sendStatus(204);

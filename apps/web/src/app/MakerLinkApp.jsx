@@ -48,6 +48,7 @@ export function MakerLinkApp() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const viewedPostIdRef = useRef(null);
+  const keepNoticeRef = useRef(false);
 
   const { route, revision, fromTabRef, navigate: moveRoute, openPostRoute, refresh } = useHashRoute({
     onLoginSuccess: () => setNotice('카카오 로그인이 완료되었습니다.'),
@@ -55,6 +56,8 @@ export function MakerLinkApp() {
       if (!next.postId) viewedPostIdRef.current = null;
       setComposing(false);
       setError('');
+      if (keepNoticeRef.current) keepNoticeRef.current = false;
+      else setNotice('');
     }
   });
 
@@ -91,6 +94,7 @@ export function MakerLinkApp() {
     setComposing(false);
     setError('');
     setNotice(message);
+    keepNoticeRef.current = Boolean(message) && window.location.hash !== '#' + nextTab;
     moveRoute(nextTab);
   }
 
@@ -123,12 +127,14 @@ export function MakerLinkApp() {
   }
 
   const detail = screen?.detailPost || null;
+  const isDemoBuyer = screen?.company?.name === '한빛정밀기계';
+  const isDemoSupplier = screen?.company?.name === '대성패키징';
 
   function renderPage() {
     if (!screen) {
       if (error) {
         return <div className="page-content error-actions">
-          <button type="button" className="filter" onClick={refresh}>다시 불러오기</button>
+          <button type="button" className="filter" onClick={() => { setError(''); refresh(); }}>다시 불러오기</button>
           {route.postId && <button type="button" className="filter" onClick={() => navigate('feed')}>홈으로 이동</button>}
         </div>;
       }
@@ -181,7 +187,7 @@ export function MakerLinkApp() {
         </div>
       </section>;
     }
-    if (!company) return <section className="page-content"><p>첫 이용 시 소속 기업을 등록해 주세요.</p><CompanyProfileForm onSave={saveCompany} /></section>;
+    if (!company) return <section className="page-content"><p>첫 이용 시 소속 기업을 등록해 주세요.</p><CompanyProfileForm key={session.userId || 'new'} onSave={saveCompany} /></section>;
     if (route.tab === 'register') return <MaterialPostForm onSave={values => perform(async () => { await request('/posts', 'POST', values); navigate('feed', '게시물이 등록되었습니다.'); })} />;
     if (route.tab === 'performance') return <PerformanceDashboard totals={dashboard.totals} posts={dashboard.items} />;
     return <CompanyActivity
@@ -208,8 +214,8 @@ export function MakerLinkApp() {
       <div className="demo-bar" role="region" aria-label="포트폴리오 체험 계정 전환">
         <span>{screen?.session?.userId ? '체험 계정 전환' : '카카오 없이 체험'}</span>
         <div className="demo-actions">
-          <button type="button" className="filter" onClick={() => demoLogin('buyer')}>구매기업(한빛정밀)</button>
-          <button type="button" className="filter" onClick={() => demoLogin('supplier')}>공급기업(대성패키징)</button>
+          <button type="button" className={'filter' + (isDemoBuyer ? ' active' : '')} aria-pressed={isDemoBuyer} onClick={() => demoLogin('buyer')}>구매기업(한빛정밀)</button>
+          <button type="button" className={'filter' + (isDemoSupplier ? ' active' : '')} aria-pressed={isDemoSupplier} onClick={() => demoLogin('supplier')}>공급기업(대성패키징)</button>
         </div>
       </div>
     )}
