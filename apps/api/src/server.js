@@ -51,7 +51,21 @@ app.get('/api/ready', async (_req, res) => {
   }
 });
 app.use('/api', (_req, res) => res.status(404).json({ message: 'Unknown API route' }));
-app.use(express.static(path.resolve(__dirname, '../../web/dist')));
+const webDistDir = path.resolve(__dirname, '../../web/dist');
+app.use('/assets', express.static(path.join(webDistDir, 'assets'), { maxAge: '1y', immutable: true }));
+app.use(express.static(webDistDir, {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
+app.get('/favicon.ico', (_req, res) => res.status(204).end());
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || req.path.startsWith('/api') || path.extname(req.path)) return next();
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(webDistDir, 'index.html'), err => {
+    if (err) next();
+  });
+});
 app.use((error, _request, response, _next) => {
   if (error.publicStatus) return response.status(error.publicStatus).json({ message: error.message });
   if (error.type === 'entity.parse.failed') return response.status(400).json({ message: '요청 형식을 확인해 주세요.' });

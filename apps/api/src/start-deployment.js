@@ -19,7 +19,20 @@ async function start() {
   if (demoEnabled) {
     await seedDemoData(mysqlPool);
   }
-  app.listen(Number(process.env.PORT || 4000), '0.0.0.0', () => console.log('MakerLink is ready'));
+  const server = app.listen(Number(process.env.PORT || 4000), '0.0.0.0', () => console.log('MakerLink is ready'));
+  let shuttingDown = false;
+  function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}; shutting down gracefully.`);
+    server.close(async () => {
+      try { await mysqlPool.end(); } catch {}
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 start().catch(async error => {
   console.error('MakerLink startup failed:', error.code || error.message);

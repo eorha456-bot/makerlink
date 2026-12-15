@@ -13,6 +13,7 @@
   color: var(--navy);
   background: #e5eaf0;
   font-variant-numeric: tabular-nums;
+  word-break: keep-all;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }

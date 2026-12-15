@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 process.env.APP_SESSION_SECRET = 'test-session-secret-0123456789abcdef';
 process.env.WEB_ORIGIN = 'http://localhost:5173';
@@ -415,5 +417,25 @@ test('Routes validate numeric IDs, tolerate missing bodies, and reject offer dec
   const closedPostDecision = await api('/api/offers/501/status', { method: 'PATCH', cookie, body: { status: 'ACCEPTED' } });
   assert.equal(closedPostDecision.status, 409);
   assert.equal(lastTxState.rolledBack, true);
+});
+
+test('Static serving suppresses /favicon.ico 404 and applies cache headers and SPA fallback when built', async () => {
+  const fav = await fetch(baseUrl + '/favicon.ico');
+  assert.equal(fav.status, 204);
+
+  const missingAsset = await fetch(baseUrl + '/assets/does-not-exist.js');
+  assert.equal(missingAsset.status, 404);
+
+  const distIndex = path.resolve(__dirname, '../../web/dist/index.html');
+  if (fs.existsSync(distIndex)) {
+    const spa = await fetch(baseUrl + '/unknown-page');
+    assert.equal(spa.status, 200);
+    assert.equal(spa.headers.get('cache-control'), 'no-cache');
+    assert.match(await spa.text(), /<div id="root">/);
+
+    const svgFav = await fetch(baseUrl + '/favicon.svg');
+    assert.equal(svgFav.status, 200);
+    assert.match(svgFav.headers.get('content-type') || '', /image\/svg\+xml/);
+  }
 });
 

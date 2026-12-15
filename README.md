@@ -10,6 +10,14 @@
 
 ## 주요 화면
 
+### PC 반응형 대시보드 (`840px~`)
+
+| 자재 매칭 피드 (2열 그리드 · 상단 메뉴바) | 기업 홍보 성과 대시보드 (4열 KPI) |
+| :---: | :---: |
+| ![PC 자재 매칭 피드](docs/assets/screen-pc-feed.png) | ![PC 기업 홍보 성과 대시보드](docs/assets/screen-pc-analytics.png) |
+
+### 모바일 앱 뷰 (`~839px`)
+
 | 자재 매칭 피드 | 내 활동 (제안 채택 · 연락처 공개) | 기업 홍보 성과 대시보드 |
 | :---: | :---: | :---: |
 | ![자재 매칭 피드](docs/assets/screen-feed.png) | ![내 활동 및 매칭 연락처 공개](docs/assets/screen-activity.png) | ![기업 홍보 성과 대시보드](docs/assets/screen-analytics.png) |
@@ -56,7 +64,7 @@
    - 텍스트(6.04:1~14.38:1) 및 비텍스트(입력 테두리 3.12:1, 다크 헤더 포커스 8.87:1) 명도 대비를 검증하고, 거래 유형·상태 시맨틱 배지와 380px 소형 모바일 대응을 적용했습니다.
 5. **멱등 DB 마이그레이션, 자동화 테스트 및 CI/CD**
    - [database-bootstrap.js](apps/api/src/config/database-bootstrap.js)가 신규 DB 생성뿐 아니라 기존 운영 DB에도 누락된 컬럼(`companies.contact`)과 인덱스를 `information_schema` 점검 후 멱등하게 보강합니다.
-   - Node 내장 `node:test` 기반 API 단위·HTTP 통합 테스트 18건을 작성하고, [GitHub Actions CI](.github/workflows/ci.yml)로 `main` 푸시·PR마다 `npm ci → npm test → npm run build`를 자동 검증합니다.
+   - Node 내장 `node:test` 기반 API 단위·HTTP 통합 테스트 19건을 작성하고, [GitHub Actions CI](.github/workflows/ci.yml)로 `main` 푸시·PR마다 `npm ci → npm test → npm run build`를 자동 검증합니다.
 
 ---
 
@@ -68,7 +76,7 @@
 | **Backend** | Node.js 24, Express 5, `mysql2/promise`, `cors`, `dotenv`, Node `crypto` / `fetch` |
 | **Database** | MySQL 8 / TiDB Cloud Serverless (`utf8mb4_unicode_ci`, TLS 1.2+, 5개 정규화 테이블 + 멱등 스키마 마이그레이션) |
 | **Auth** | Kakao OAuth 2.0 + HMAC-SHA256 Signed Cookie Session (+ Opt-in Demo Login) |
-| **Test & Infra** | `node:test` (18건), GitHub Actions CI, Multi-stage Docker (`USER node`), Render + TiDB Cloud / Railway |
+| **Test & Infra** | `node:test` (19건), GitHub Actions CI, Multi-stage Docker (`USER node`), Render + TiDB Cloud / Railway |
 
 ---
 
@@ -85,7 +93,7 @@ makerlink/
 │   │   │   ├── shared/             # 입력 검증, 이벤트 중복/레이트 리밋 가드
 │   │   │   ├── server.js           # Express 앱 및 정적 빌드 서빙
 │   │   │   └── start-deployment.js # 배포 진입점(환경변수 검증 + DB 마이그레이션 + 선택 시드)
-│   │   └── test/                   # 단위·HTTP 통합 테스트 (18건)
+│   │   └── test/                   # 단위·HTTP 통합 테스트 (19건)
 │   └── web/                        # @makerlink/web (React 19 + Vite 8)
 │       └── src/
 │           ├── app/                # MakerLinkApp, useHashRoute, useMarketplaceFeed, 레이아웃 CSS
@@ -93,7 +101,7 @@ makerlink/
 │           └── shared/             # API 클라이언트, 헤더/하단 탭, 글로벌 CSS
 ├── docs/
 │   ├── architecture/               # 기능 경계, 서버 환경변수 명세
-│   ├── assets/                     # 실제 모바일 화면 스크린샷 3종
+│   ├── assets/                     # 실제 PC·모바일 화면 스크린샷 5종
 │   ├── database/                   # 초기 스키마(001) 및 증분 마이그레이션(002) SQL
 │   └── deployment/                 # Render+TiDB / Railway 운영 배포 및 트러블슈팅 가이드
 ├── Dockerfile
@@ -150,7 +158,7 @@ npm run seed:demo
 npm run dev:api   # http://localhost:4000
 npm run dev:web   # http://localhost:5173
 
-# 4. API 단위·통합 테스트 실행 (18건)
+# 4. API 단위·통합 테스트 실행 (19건)
 npm test
 
 # 5. 프론트엔드 프로덕션 빌드 검증
