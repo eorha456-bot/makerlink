@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/eorha456-bot/makerlink/actions/workflows/ci.yml/badge.svg)](https://github.com/eorha456-bot/makerlink/actions/workflows/ci.yml)
 
-제조기업이 모바일 환경에서 **자재 요청(`REQUEST`)**과 **공급 가능 품목(`SUPPLY`)**을 등록하고, 기업 간 제안·문의 교환부터 **매칭 완료 시 상호 연락처 공개** 및 홍보(전환) 성과 집계까지 한 번에 처리하는 B2B 자재 매칭 웹 서비스입니다.
+제조기업이 모바일·PC 웹 환경에서 **자재 요청(`REQUEST`)**과 **공급 가능 품목(`SUPPLY`)**을 등록하고, 기업 간 제안·문의 교환부터 **매칭 완료 시 상호 연락처 공개** 및 홍보(전환) 성과 집계까지 한 번에 처리하는 B2B 자재 매칭 웹 서비스입니다.
 
-- **Live Demo**: [https://makerlink-production.up.railway.app/](https://makerlink-production.up.railway.app/)
-- **Health Check**: [`/api/ready`](https://makerlink-production.up.railway.app/api/ready)
-- **체험 안내**: 비로그인 상태에서도 피드 검색·카테고리 필터·상세 조회를 바로 확인할 수 있습니다. `ENABLE_DEMO_LOGIN=true` 환경에서는 상단 **체험 계정 전환 바(구매기업 한빛정밀 / 공급기업 대성패키징)**를 통해 카카오 계정 연동 없이도 등록·제안·채택·연락처 공개·성과 대시보드 전 과정을 즉시 체험할 수 있습니다.
+- **Live Demo (영구 주소)**: [https://makerlink.onrender.com/](https://makerlink.onrender.com/) *(Render 무료 서버 특성상 15분 이상 미접속 후 첫 방문 시 기동에 30~50초가 소요될 수 있습니다.)*
+- **Health Check**: [`/api/ready`](https://makerlink.onrender.com/api/ready)
+- **체험 안내**: 비로그인 상태에서도 피드 검색·카테고리 필터·상세 조회를 바로 확인할 수 있습니다. 상단 **체험 계정 전환 바(구매기업 한빛정밀 / 공급기업 대성패키징)**를 통해 카카오 계정 연동 없이도 등록·제안·채택·연락처 공개·성과 대시보드 전 과정을 즉시 체험할 수 있습니다.
 
 ## 주요 화면
 
@@ -50,9 +50,10 @@
 3. **Stateless 인증, Opt-in 체험 로그인 및 보안 설계**
    - 외부 세션 저장소 없이 `HMAC-SHA256` 서명 쿠키(`HttpOnly`, `SameSite=Lax`, 운영 `Secure`)로 8시간 세션을 관리하며, `crypto.timingSafeEqual` 비교, 경계 일치 쿠키 파서(`readCookie`), Kakao OAuth `state` 쿠키 검증을 적용했습니다.
    - 포트폴리오 체험용 `POST /api/auth/demo`는 기본 비활성화(`ENABLE_DEMO_LOGIN=true`일 때만 허용)되며, 허용 목록(`buyer`/`supplier`) 계정만 발급합니다.
-4. **모듈화된 경량 모바일 UX 및 WCAG 2.1 접근성**
-   - React 19 + 순수 CSS 경량 번들(gzip 기준 CSS ~2.5 kB, JS ~75 kB)을 유지하면서 라우팅(`useHashRoute`)과 피드 상태(`useMarketplaceFeed`)를 커스텀 훅으로 분리했습니다.
-   - 텍스트(6.04:1~14.38:1) 및 비텍스트(입력 테두리 3.12:1, 다크 헤더 포커스 8.87:1) 명도 대비를 검증하고, 거래 유형·상태 시맨틱 배지와 380px 소형 모바일 반응형 그리드를 적용했습니다.
+4. **모듈화된 경량 반응형 UX (모바일·PC) 및 WCAG 2.1 접근성**
+   - React 19 + 순수 CSS 경량 번들(gzip 기준 CSS ~3.1 kB, JS ~76 kB)을 유지하면서 라우팅(`useHashRoute`)과 피드 상태(`useMarketplaceFeed`)를 커스텀 훅으로 분리했습니다.
+   - 모바일(`~839px`)에서는 하단 탭 기반 앱 셸을 유지하고, PC(`840px~`)에서는 상단 헤더 내비게이션·2열 피드 그리드·4열 성과 KPI·좌우 2열 활동 내역으로 확장되는 반응형 레이아웃을 적용했습니다.
+   - 텍스트(6.04:1~14.38:1) 및 비텍스트(입력 테두리 3.12:1, 다크 헤더 포커스 8.87:1) 명도 대비를 검증하고, 거래 유형·상태 시맨틱 배지와 380px 소형 모바일 대응을 적용했습니다.
 5. **멱등 DB 마이그레이션, 자동화 테스트 및 CI/CD**
    - [database-bootstrap.js](apps/api/src/config/database-bootstrap.js)가 신규 DB 생성뿐 아니라 기존 운영 DB에도 누락된 컬럼(`companies.contact`)과 인덱스를 `information_schema` 점검 후 멱등하게 보강합니다.
    - Node 내장 `node:test` 기반 API 단위·HTTP 통합 테스트 18건을 작성하고, [GitHub Actions CI](.github/workflows/ci.yml)로 `main` 푸시·PR마다 `npm ci → npm test → npm run build`를 자동 검증합니다.
@@ -65,7 +66,7 @@
 | --- | --- |
 | **Frontend** | React 19, Vite 8, 커스텀 훅(`useHashRoute`, `useMarketplaceFeed`), 순수 CSS (WCAG 2.1) |
 | **Backend** | Node.js 24, Express 5, `mysql2/promise`, `cors`, `dotenv`, Node `crypto` / `fetch` |
-| **Database** | MySQL 8 (`utf8mb4_unicode_ci`, 5개 정규화 테이블 + 멱등 스키마 마이그레이션) |
+| **Database** | MySQL 8 / TiDB Cloud Serverless (`utf8mb4_unicode_ci`, TLS 1.2+, 5개 정규화 테이블 + 멱등 스키마 마이그레이션) |
 | **Auth** | Kakao OAuth 2.0 + HMAC-SHA256 Signed Cookie Session (+ Opt-in Demo Login) |
 | **Test & Infra** | `node:test` (18건), GitHub Actions CI, Multi-stage Docker (`USER node`), Render + TiDB Cloud / Railway |
 

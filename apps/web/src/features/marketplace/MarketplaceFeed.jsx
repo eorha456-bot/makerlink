@@ -4,10 +4,12 @@ import { MarketplacePostCard } from './MarketplacePostCard';
 export function MarketplaceFeed({ posts, category, keyword, hasMore, loadingFeed, onCategoryChange, onKeywordChange, onResetFilter, onRegister, onLoadMore, onOpen }) {
   const hasFilter = category !== '전체' || keyword.trim() !== '';
   return <section className="page-content">
-    <input type="search" aria-label="품목·규격·기업 검색" placeholder="품목·규격·기업 검색" value={keyword} onChange={e => onKeywordChange(e.target.value)} />
-    <div className="filter-row">{['전체', ...categories].map(c => (
-      <button key={c} type="button" aria-pressed={c === category} className={'filter ' + (c === category ? 'active' : '')} onClick={() => onCategoryChange(c)}>{c}</button>
-    ))}</div>
+    <div className="feed-toolbar">
+      <input type="search" aria-label="품목·규격·기업 검색" placeholder="품목·규격·기업 검색" value={keyword} onChange={e => onKeywordChange(e.target.value)} />
+      <div className="filter-row">{['전체', ...categories].map(c => (
+        <button key={c} type="button" aria-pressed={c === category} className={'filter ' + (c === category ? 'active' : '')} onClick={() => onCategoryChange(c)}>{c}</button>
+      ))}</div>
+    </div>
     {loadingFeed && !posts.length && <p role="status">게시물을 불러오는 중…</p>}
     <div className="post-list">{posts.map(post => <MarketplacePostCard key={post.id} post={post} onOpen={onOpen} />)}</div>
     {!loadingFeed && !posts.length && (

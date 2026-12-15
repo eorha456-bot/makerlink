@@ -195,7 +195,7 @@ export function MakerLinkApp() {
         </div>
       </section>;
     }
-    if (!company) return <section className="page-content"><p>첫 이용 시 소속 기업을 등록해 주세요.</p><CompanyProfileForm key={session.userId || 'new'} onSave={saveCompany} /></section>;
+    if (!company) return <section className="page-content narrow-page"><p>첫 이용 시 소속 기업을 등록해 주세요.</p><CompanyProfileForm key={session.userId || 'new'} onSave={saveCompany} /></section>;
     if (route.tab === 'register') return <MaterialPostForm onSave={values => perform(async () => { await request('/posts', 'POST', values); navigate('feed', '게시물이 등록되었습니다.'); })} />;
     if (route.tab === 'performance') return <PerformanceDashboard totals={dashboard.totals} posts={dashboard.items} />;
     return <CompanyActivity
@@ -216,15 +216,19 @@ export function MakerLinkApp() {
       title={detail ? (detail.type === 'REQUEST' ? '자재 요청 상세' : '공급 품목 상세') : pageTitles[route.tab]}
       companyName={screen?.company?.name}
       session={screen?.session}
+      activeTab={route.tab}
       kakaoEnabled={kakaoEnabled}
+      onNavigate={navigate}
       onLogout={() => perform(async () => { await request('/auth/logout', 'POST'); navigate('feed', '로그아웃했습니다.'); })}
     />
     {demoEnabled && (
       <div className="demo-bar" role="region" aria-label="포트폴리오 체험 계정 전환">
-        <span>{screen?.session?.userId ? '체험 계정 전환' : '카카오 없이 체험'}</span>
-        <div className="demo-actions">
-          <button type="button" className={'filter' + (isDemoBuyer ? ' active' : '')} aria-pressed={isDemoBuyer} onClick={() => demoLogin('buyer')}>구매기업(한빛정밀)</button>
-          <button type="button" className={'filter' + (isDemoSupplier ? ' active' : '')} aria-pressed={isDemoSupplier} onClick={() => demoLogin('supplier')}>공급기업(대성패키징)</button>
+        <div className="demo-bar-inner">
+          <span>{screen?.session?.userId ? '체험 계정 전환' : '카카오 없이 체험'}</span>
+          <div className="demo-actions">
+            <button type="button" className={'filter' + (isDemoBuyer ? ' active' : '')} aria-pressed={isDemoBuyer} onClick={() => demoLogin('buyer')}>구매기업(한빛정밀)</button>
+            <button type="button" className={'filter' + (isDemoSupplier ? ' active' : '')} aria-pressed={isDemoSupplier} onClick={() => demoLogin('supplier')}>공급기업(대성패키징)</button>
+          </div>
         </div>
       </div>
     )}

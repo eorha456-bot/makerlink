@@ -5,7 +5,7 @@ export function MaterialPostDetail({ post, composing, company, signedIn, onBack,
   const open = ['OPEN', 'NEGOTIATING'].includes(post.status);
   const action = post.type === 'REQUEST' ? '공급 제안' : '공급 문의';
   const objParticle = post.type === 'REQUEST' ? '을' : '를';
-  return <section className="page-content">
+  return <section className="page-content narrow-page">
     <button className="filter" onClick={onBack}>목록으로</button>
     <article className="marketplace-post post-detail">
       <MaterialPostSummary post={post} />
