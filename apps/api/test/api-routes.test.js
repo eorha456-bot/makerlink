@@ -103,10 +103,22 @@ test('GET /api/auth/session enforces exact cookie boundary and POST /logout clea
   assert.match(logout.headers.get('set-cookie') || '', /makerlink_session=;/);
 });
 
-test('Demo login is opt-in via ENABLE_DEMO_LOGIN and validates role allowlist', async () => {
+test('Demo login is opt-in via ENABLE_DEMO_LOGIN, handles TiDB-style insertId=0 upserts, and reflects Kakao config', async () => {
   const cfgOff = await api('/api/auth/config');
   assert.equal(cfgOff.status, 200);
   assert.equal(cfgOff.json.demoLoginEnabled, false);
+  assert.equal(cfgOff.json.kakaoLoginEnabled, true);
+
+  const savedKakaoKey = process.env.KAKAO_REST_API_KEY;
+  delete process.env.KAKAO_REST_API_KEY;
+  try {
+    const cfgNoKakao = await api('/api/auth/config');
+    assert.equal(cfgNoKakao.json.kakaoLoginEnabled, false);
+    const kakaoUnavailable = await api('/api/auth/kakao');
+    assert.equal(kakaoUnavailable.status, 503);
+  } finally {
+    process.env.KAKAO_REST_API_KEY = savedKakaoKey;
+  }
 
   const disabled = await api('/api/auth/demo', { method: 'POST', body: { role: 'buyer' } });
   assert.equal(disabled.status, 404);
@@ -118,11 +130,11 @@ test('Demo login is opt-in via ENABLE_DEMO_LOGIN and validates role allowlist', 
   const invalidRole = await api('/api/auth/demo', { method: 'POST', body: { role: 'admin' } });
   assert.equal(invalidRole.status, 400);
 
-  // Mock idempotent seedDemoData (3 account upserts -> 6 statements + existing posts check > 0)
+  // Mock idempotent seedDemoData with insertId=0 (TiDB update behavior) + explicit SELECT id lookups
   setMockResponses([
-    [{ insertId: 101 }], [{ insertId: 201 }],
-    [{ insertId: 102 }], [{ insertId: 202 }],
-    [{ insertId: 103 }], [{ insertId: 203 }],
+    [{ insertId: 0 }], [[{ id: 101 }]], [{ insertId: 0 }], [[{ id: 201 }]],
+    [{ insertId: 0 }], [[{ id: 102 }]], [{ insertId: 0 }], [[{ id: 202 }]],
+    [{ insertId: 0 }], [[{ id: 103 }]], [{ insertId: 0 }], [[{ id: 203 }]],
     [[{ count: 6 }]]
   ]);
   const okDemo = await api('/api/auth/demo', { method: 'POST', body: { role: 'buyer' } });

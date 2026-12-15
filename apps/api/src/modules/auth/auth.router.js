@@ -6,12 +6,24 @@ const { ensureDemoAccount } = require('../demo/demo-seed');
 const authRouter = express.Router();
 const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/' };
 
+function isKakaoConfigured() {
+  return Boolean(
+    process.env.KAKAO_REST_API_KEY &&
+    process.env.KAKAO_CLIENT_SECRET &&
+    process.env.KAKAO_REDIRECT_URI &&
+    process.env.WEB_ORIGIN
+  );
+}
+
 authRouter.get('/config', (_request, response) => {
-  response.json({ demoLoginEnabled: process.env.ENABLE_DEMO_LOGIN === 'true' });
+  response.json({
+    demoLoginEnabled: process.env.ENABLE_DEMO_LOGIN === 'true',
+    kakaoLoginEnabled: isKakaoConfigured()
+  });
 });
 authRouter.get('/kakao', (_request, response) => {
-  if (!process.env.KAKAO_REDIRECT_URI || !process.env.WEB_ORIGIN) {
-    return response.status(503).json({ message: '공개 도메인 설정 후 앱을 재배포해 주세요.' });
+  if (!isKakaoConfigured()) {
+    return response.status(503).json({ message: '카카오 로그인 설정이 완료되지 않았습니다.' });
   }
   const state = createOAuthState();
   response.cookie('makerlink_oauth_state', state, { ...cookieOptions, maxAge: 600000 });
@@ -20,6 +32,9 @@ authRouter.get('/kakao', (_request, response) => {
 });
 authRouter.get('/kakao/callback', async (request, response, next) => {
   try {
+    if (!isKakaoConfigured()) {
+      return response.status(503).json({ message: '카카오 로그인 설정이 완료되지 않았습니다.' });
+    }
     const stateFromCookie = readCookie(request, 'makerlink_oauth_state');
     if (request.query.error || !request.query.code || !stateFromCookie || request.query.state !== stateFromCookie) return response.status(401).json({ message: 'Kakao login verification failed.' });
     const tokens = await exchangeAuthorizationCode(request.query.code);

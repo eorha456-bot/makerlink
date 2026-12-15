@@ -1,11 +1,20 @@
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
-if (!process.env.WEB_ORIGIN && process.env.RAILWAY_PUBLIC_DOMAIN) {
-  process.env.WEB_ORIGIN = 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN;
+
+function applyPlatformDefaults(env = process.env) {
+  if (!env.WEB_ORIGIN) {
+    if (env.RENDER_EXTERNAL_URL) {
+      env.WEB_ORIGIN = env.RENDER_EXTERNAL_URL.replace(/\/+$/, '');
+    } else if (env.RAILWAY_PUBLIC_DOMAIN) {
+      env.WEB_ORIGIN = 'https://' + env.RAILWAY_PUBLIC_DOMAIN;
+    }
+  }
+  if (!env.KAKAO_REDIRECT_URI && env.WEB_ORIGIN && env.NODE_ENV === 'production') {
+    env.KAKAO_REDIRECT_URI = new URL('/api/auth/kakao/callback', env.WEB_ORIGIN).href;
+  }
 }
-if (!process.env.KAKAO_REDIRECT_URI && process.env.WEB_ORIGIN && process.env.NODE_ENV === 'production') {
-  process.env.KAKAO_REDIRECT_URI = new URL('/api/auth/kakao/callback', process.env.WEB_ORIGIN).href;
-}
+
+applyPlatformDefaults();
 const express = require('express');
 const cors = require('cors');
 const { authRouter } = require('./modules/auth/auth.router');
@@ -53,4 +62,4 @@ app.use((error, _request, response, _next) => {
 if (require.main === module) {
   app.listen(process.env.PORT || 4000, () => console.log('MakerLink API is running'));
 }
-module.exports = { app };
+module.exports = { app, applyPlatformDefaults };

@@ -42,6 +42,7 @@ async function loadScreen(route) {
 export function MakerLinkApp() {
   const [screen, setScreen] = useState(null);
   const [demoEnabled, setDemoEnabled] = useState(false);
+  const [kakaoEnabled, setKakaoEnabled] = useState(true);
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -69,7 +70,10 @@ export function MakerLinkApp() {
 
   useEffect(() => {
     request('/auth/config')
-      .then(cfg => setDemoEnabled(!!cfg?.demoLoginEnabled))
+      .then(cfg => {
+        setDemoEnabled(!!cfg?.demoLoginEnabled);
+        if (typeof cfg?.kakaoLoginEnabled === 'boolean') setKakaoEnabled(cfg.kakaoLoginEnabled);
+      })
       .catch(() => {});
   }, []);
 
@@ -177,7 +181,11 @@ export function MakerLinkApp() {
     if (!session.userId) {
       return <section className="page-content">
         <div className="empty-state">
-          <p>상단의 카카오 로그인{demoEnabled ? ' 또는 아래 체험 계정' : ''}으로 계속해 주세요.</p>
+          <p>
+            {kakaoEnabled
+              ? `상단의 카카오 로그인${demoEnabled ? ' 또는 아래 체험 계정' : ''}으로 계속해 주세요.`
+              : '아래 체험 계정으로 로그인해 계속해 주세요.'}
+          </p>
           {demoEnabled && (
             <div className="demo-actions">
               <button type="button" className="primary-action" onClick={() => demoLogin('buyer')}>구매기업 체험 (한빛정밀)</button>
@@ -208,6 +216,7 @@ export function MakerLinkApp() {
       title={detail ? (detail.type === 'REQUEST' ? '자재 요청 상세' : '공급 품목 상세') : pageTitles[route.tab]}
       companyName={screen?.company?.name}
       session={screen?.session}
+      kakaoEnabled={kakaoEnabled}
       onLogout={() => perform(async () => { await request('/auth/logout', 'POST'); navigate('feed', '로그아웃했습니다.'); })}
     />
     {demoEnabled && (

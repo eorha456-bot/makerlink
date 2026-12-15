@@ -34,19 +34,21 @@ function offsetDate(daysFromNow) {
 }
 
 async function upsertAccount(pool, account) {
-  const [userRes] = await pool.execute(
-    'INSERT INTO users (kakao_id, nickname) VALUES (?, ?) ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), id = LAST_INSERT_ID(id)',
+  await pool.execute(
+    'INSERT INTO users (kakao_id, nickname) VALUES (?, ?) ON DUPLICATE KEY UPDATE nickname = VALUES(nickname)',
     [account.kakaoId, account.nickname]
   );
-  const userId = userRes.insertId;
-  const [compRes] = await pool.execute(
+  const [[user]] = await pool.execute('SELECT id FROM users WHERE kakao_id = ?', [account.kakaoId]);
+  const userId = user.id;
+  await pool.execute(
     `INSERT INTO companies (user_id, company_name, business_type, region, contact, introduction)
      VALUES (?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE company_name = VALUES(company_name), business_type = VALUES(business_type),
-       region = VALUES(region), contact = VALUES(contact), introduction = VALUES(introduction), id = LAST_INSERT_ID(id)`,
+       region = VALUES(region), contact = VALUES(contact), introduction = VALUES(introduction)`,
     [userId, account.companyName, account.industry, account.region, account.contact, account.introduction]
   );
-  return { userId, companyId: compRes.insertId };
+  const [[company]] = await pool.execute('SELECT id FROM companies WHERE user_id = ?', [userId]);
+  return { userId, companyId: company.id };
 }
 
 async function seedDemoData(pool) {

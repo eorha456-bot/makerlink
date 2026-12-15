@@ -30,8 +30,12 @@ async function fetchKakaoUser(accessToken) {
   return response.json();
 }
 async function upsertKakaoUser(kakaoUser) {
-  const [result] = await mysqlPool.execute('INSERT INTO users (kakao_id, nickname) VALUES (?, ?) ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), id = LAST_INSERT_ID(id)', [String(kakaoUser.id), kakaoUser.properties?.nickname || '메이커링크 사용자']);
-  const [rows] = await mysqlPool.execute('SELECT id, nickname FROM users WHERE id = ?', [result.insertId]);
+  const kakaoId = String(kakaoUser.id);
+  await mysqlPool.execute(
+    'INSERT INTO users (kakao_id, nickname) VALUES (?, ?) ON DUPLICATE KEY UPDATE nickname = VALUES(nickname)',
+    [kakaoId, kakaoUser.properties?.nickname || '메이커링크 사용자']
+  );
+  const [rows] = await mysqlPool.execute('SELECT id, nickname FROM users WHERE kakao_id = ?', [kakaoId]);
   return rows[0];
 }
 module.exports = { createOAuthState, createSessionToken, verifySessionToken, exchangeAuthorizationCode, fetchKakaoUser, upsertKakaoUser };
